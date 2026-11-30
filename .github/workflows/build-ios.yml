@@ -71,15 +71,43 @@ jobs:
       - name: Analyze (non-blocking)
         run: flutter analyze --no-fatal-infos --no-fatal-warnings || true
 
-      - name: Build iOS (release, no codesign)
+      - name: Prepare Flutter artifacts (no full build)
         run: |
-          flutter build ios --release --no-codesign \
-            --build-name=4.3.3 --build-number=380
+          set -euo pipefail
+          # xcodebuild 需要 Generated.xcconfig 与 flutter_assets。
+          # flutter build 的 Run Script 阶段依赖它们，先让 flutter 生成一次。
+          # 用 assemble 只做资源与快照准备，避免走到签名检查。
+          flutter build bundle || true
+          ls -la ios/Flutter/ || true
+          ls -la build/flutter_assets 2>/dev/null | head -n 5 || true
+
+      - name: Build iOS (release, unsigned via xcodebuild)
+        run: |
+          set -euo pipefail
+          # flutter build ios --no-codesign 在部分版本上仍会做 Team 检查并失败。
+          # 这里直接调 xcodebuild，CODE_SIGNING_ALLOWED=NO 才能真正跳过签名。
+          cd ios
+          xcodebuild \
+            -workspace Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath ../build/ios_dd \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            EXPANDED_CODE_SIGN_IDENTITY="" \
+            IPHONEOS_DEPLOYMENT_TARGET=12.0 \
+            build | tee ../build/xcodebuild.log
+
+          APP="../build/ios_dd/Build/Products/Release-iphoneos/Runner.app"
+          echo "=== 产物 ==="
+          ls -la "$APP" || { echo "::error::Runner.app not found"; exit 1; }
 
       - name: Verify built app
         run: |
           set -euo pipefail
-          APP="build/ios/iphoneos/Runner.app"
+          APP="build/ios_dd/Build/Products/Release-iphoneos/Runner.app"
           if [ ! -d "$APP" ]; then
             echo "::error::Runner.app not generated"
             ls -la build/ios/iphoneos 2>/dev/null || true
@@ -99,7 +127,7 @@ jobs:
       - name: Package unsigned IPA
         run: |
           set -euo pipefail
-          APP="build/ios/iphoneos/Runner.app"
+          APP="build/ios_dd/Build/Products/Release-iphoneos/Runner.app"
           OUT="build/ipa"
           IPA="$OUT/ttasmr-unsigned.ipa"
 
@@ -136,7 +164,7 @@ jobs:
         run: |
           IPA="build/ipa/ttasmr-unsigned.ipa"
           SIZE=$(du -h "$IPA" | cut -f1)
-          ARCH=$(lipo -archs build/ios/iphoneos/Runner.app/Runner 2>/dev/null || echo arm64)
+          ARCH=$(lipo -archs build/ios_dd/Build/Products/Release-iphoneos/Runner.app/Runner 2>/dev/null || echo arm64)
           {
             echo "## ✅ IPA 构建成功"
             echo ""
