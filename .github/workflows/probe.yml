@@ -1,0 +1,11 @@
+name: probe
+on: workflow_dispatch
+jobs:
+  p:
+    runs-on: macos-latest
+    steps:
+      - run: echo "runner=macos-latest"; uname -a; xcodebuild -version
+  p15:
+    runs-on: macos-15
+    steps:
+      - run: echo "runner=macos-15"; xcodebuild -version
