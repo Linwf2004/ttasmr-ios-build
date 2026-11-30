@@ -29,7 +29,9 @@ env:
 jobs:
   build-ipa:
     name: Build unsigned IPA
-    runs-on: macos-14
+    # macos-14 已退役（job 分配不到 runner，直接 cancelled）
+    # macos-15 / macos-latest 实测可用
+    runs-on: macos-15
     timeout-minutes: 60
 
     steps:
