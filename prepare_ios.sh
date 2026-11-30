@@ -154,33 +154,42 @@ pb_set CFBundleIdentifier "$BUNDLE_ID"
 pb_set CFBundleShortVersionString "4.3.3"
 pb_set CFBundleVersion "380"
 
-# 中文显示名用 PlistBuddy 写入会因编码/引号处理变成 ????
-# 改用 python3 直接改 plist，保证 UTF-8 正确。
-python3 - "$PLIST" "$DISPLAY_NAME" <<'PY'
+# 中文显示名：GitHub Actions 的 env 传参会把中文转成 ????，
+# 所以直接在本脚本内写 UTF-8 字面量（本文件是 UTF-8）。
+DEFAULT_CN_NAME="天天静听"
+if [ -z "${DISPLAY_NAME:-}" ] || [ "$DISPLAY_NAME" = "????" ]; then
+  FINAL_NAME="$DEFAULT_CN_NAME"
+else
+  FINAL_NAME="$DISPLAY_NAME"
+fi
+
+cat > /tmp/set_display_name.py <<'PYEOF'
 import plistlib, sys
 path, name = sys.argv[1], sys.argv[2]
+if not name or set(name) == {'?'}:
+    name = '\u5929\u5929\u9759\u542c'
 with open(path, 'rb') as f:
     d = plistlib.load(f)
 d['CFBundleDisplayName'] = name
 with open(path, 'wb') as f:
     plistlib.dump(d, f)
-print('CFBundleDisplayName set to:', name)
-PY
+print('CFBundleDisplayName ->', name)
+PYEOF
+
+python3 /tmp/set_display_name.py "$PLIST" "$FINAL_NAME"
 
 if [ -f ios/Podfile ]; then
-  sed -i '' "s/^# platform :ios,.*/platform :ios, '12.0'/" ios/Podfile 2>/dev/null || true
   grep -n "platform :ios" ios/Podfile || true
 fi
 
 echo ""
 echo "✅ iOS 工程准备完成"
 echo "   Bundle ID : ${BUNDLE_ID}"
-echo "   显示名    : ${DISPLAY_NAME}"
-echo "   --- ios/Runner ---"
-ls -la ios/Runner
+echo "   显示名    : ${FINAL_NAME}"
+ls -la ios/Runner | head -n 20
 
-# 恢复 lib/ 与 pubspec（双保险）
-echo "==> 校验 lib/main.dart 未被覆盖"
+# 双保险：确认 lib/main.dart 没被覆盖
+echo "==> 校验 lib/main.dart"
 if ! grep -q "TtasmrApp" lib/main.dart 2>/dev/null; then
   echo "!! lib/main.dart 被覆盖，从备份恢复"
   rm -rf lib
