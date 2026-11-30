@@ -66,7 +66,7 @@ jobs:
         working-directory: ios
         run: |
           pod repo update || true
-          pod install --deployment=false
+          pod install
 
       - name: Analyze (non-blocking)
         run: flutter analyze --no-fatal-infos --no-fatal-warnings || true
