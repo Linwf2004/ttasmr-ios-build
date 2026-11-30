@@ -4,6 +4,7 @@ import '../config/config.dart';
 import '../services/api_service.dart';
 import '../providers/player.dart';
 import '../widgets/liquid_glass.dart';
+import '../widgets/liquid_glass_shader.dart';
 
 /// 播放页。
 ///
@@ -122,25 +123,56 @@ class _PlayerPageState extends State<PlayerPage> {
         child: Column(
           children: [
             const Spacer(),
-            LiquidGlass(
-              radius: 26,
-              blur: 8,
-              borderWidth: 1.6,
-              glowColor: AppTheme.accent,
-              padding: const EdgeInsets.all(6),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(20),
-                child: SizedBox(
-                  width: MediaQuery.of(context).size.width * 0.60,
-                  height: MediaQuery.of(context).size.width * 0.60,
-                  child: widget.cover.isEmpty
-                      ? Container(color: AppTheme.card)
-                      : Image.network(
-                          widget.cover,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) =>
-                              Container(color: AppTheme.card),
+            // shader 版液态玻璃：封面作为背景，玻璃边缘产生透镜折射
+            SizedBox(
+              width: MediaQuery.of(context).size.width * 0.64,
+              height: MediaQuery.of(context).size.width * 0.64,
+              child: GlassSurface(
+                radius: 26,
+                background: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    widget.cover.isEmpty
+                        ? Container(color: AppTheme.card)
+                        : Image.network(
+                            widget.cover,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) =>
+                                Container(color: AppTheme.card),
+                          ),
+                    // 顶部叠一层渐变，让玻璃有可折射的内容
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            AppTheme.accent.withOpacity(0.38),
+                            Colors.transparent,
+                            Colors.black.withOpacity(0.30),
+                          ],
+                          stops: const [0.0, 0.5, 1.0],
                         ),
+                      ),
+                    ),
+                  ],
+                ),
+                glassChild: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Align(
+                    alignment: Alignment.bottomLeft,
+                    child: Text(
+                      _quality == null ? '解析中' : '音频 $_quality',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        shadows: [
+                          Shadow(blurRadius: 6, color: Colors.black54)
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
