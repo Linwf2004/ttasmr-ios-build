@@ -86,6 +86,15 @@ jobs:
           set -euo pipefail
           # flutter build ios --no-codesign 在部分版本上仍会做 Team 检查并失败。
           # 这里直接调 xcodebuild，CODE_SIGNING_ALLOWED=NO 才能真正跳过签名。
+          #
+          # 关键：Runner target 的 Run Script 阶段会调用 `flutter assemble`，
+          # 而 xcodebuild 的脚本环境不继承 PATH，必须显式导出 FLUTTER_ROOT/bin，
+          # 否则报 ProcessException: No such file or directory。
+          mkdir -p build
+          export PATH="$FLUTTER_ROOT/bin:$PATH"
+          echo "flutter => $(which flutter)"
+          flutter --version | head -n 1
+
           cd ios
           xcodebuild \
             -workspace Runner.xcworkspace \
@@ -98,7 +107,7 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             EXPANDED_CODE_SIGN_IDENTITY="" \
             IPHONEOS_DEPLOYMENT_TARGET=12.0 \
-            build | tee ../build/xcodebuild.log
+            build 2>&1 | tee ../build/xcodebuild.log
 
           APP="../build/ios_dd/Build/Products/Release-iphoneos/Runner.app"
           echo "=== 产物 ==="
