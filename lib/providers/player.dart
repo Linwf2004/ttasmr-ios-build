@@ -3,15 +3,16 @@ import 'package:flutter/foundation.dart';
 import 'package:notification_audio_player/notification_audio_player.dart';
 import '../model/video.dart';
 
-/// 对应 package:ttasmr/providers/player.dart。
+/// 播放状态机。
 ///
-/// 播放内核：原 APK 走安卓侧 notification_audio_player（ExoPlayer/MediaPlayer +
-/// 前台服务 + 媒体通知栏）。iOS 侧由本地插件同名实现
-/// （AVAudioPlayer + MPNowPlayingInfoCenter + AVAudioSession.playback），
-/// 因此这里调用方式与安卓完全一致。
+/// 音频源：B 站 CDN（dash.audio，fMP4 分片）。
+/// 播放内核：本地插件 notification_audio_player
+///   → iOS 侧先用 URLSession（带 Referer）下载到沙盒，再 AVAudioPlayer 播放。
 class PlayerProvider extends ChangeNotifier {
   Video? current;
   bool isPlaying = false;
+  bool isLoading = false;
+  String? errorMessage;
   Duration position = Duration.zero;
   Duration duration = Duration.zero;
   int speed = 100;
@@ -29,17 +30,33 @@ class PlayerProvider extends ChangeNotifier {
   void _onEvent(dynamic e) {
     if (e is! Map) return;
     final event = e['event'];
-    if (event == 'progress') {
-      position = Duration(milliseconds: _int(e['position']));
-      final d = _int(e['duration']);
-      if (d > 0) duration = Duration(milliseconds: d);
-      isPlaying = e['isPlaying'] == true;
-      notifyListeners();
-    } else if (event == 'complete') {
-      _onComplete();
-    } else if (event == 'timer_close') {
-      isPlaying = false;
-      notifyListeners();
+    switch (event) {
+      case 'progress':
+        position = Duration(milliseconds: _int(e['position']));
+        final d = _int(e['duration']);
+        if (d > 0) duration = Duration(milliseconds: d);
+        isPlaying = e['isPlaying'] == true;
+        isLoading = false;
+        notifyListeners();
+        break;
+      case 'loading':
+        isLoading = true;
+        errorMessage = null;
+        notifyListeners();
+        break;
+      case 'error':
+        isLoading = false;
+        isPlaying = false;
+        errorMessage = e['message']?.toString();
+        notifyListeners();
+        break;
+      case 'complete':
+        _onComplete();
+        break;
+      case 'timer_close':
+        isPlaying = false;
+        notifyListeners();
+        break;
     }
   }
 
@@ -51,18 +68,20 @@ class PlayerProvider extends ChangeNotifier {
 
   void _onComplete() {
     if (cycleMode == 1) {
-      // 单曲循环
       _playCurrent();
     } else {
       next();
     }
   }
 
+  /// 播放一条音频。video.audioUrl 必须是已解析好的 B 站 CDN 直链。
   Future<void> play(Video v, {List<Video>? queue}) async {
     current = v;
     duration = v.duration;
     position = Duration.zero;
     isPlaying = true;
+    isLoading = true;
+    errorMessage = null;
     if (queue != null && queue.isNotEmpty) {
       playlist = queue;
       index = queue.indexWhere((e) => e.audioId == v.audioId);
@@ -76,12 +95,20 @@ class PlayerProvider extends ChangeNotifier {
     final v = current;
     if (v == null) return;
     final url = v.bestAudioUrl;
-    if (url.isEmpty) return;
+    if (url.isEmpty) {
+      isLoading = false;
+      errorMessage = '音频地址为空，请重新选择';
+      notifyListeners();
+      return;
+    }
     await NotificationAudioPlayer.play(
       url,
       title: v.title,
       author: v.authorName,
       cover: v.cover,
+      headers: const {
+        'Referer': 'https://www.bilibili.com',
+      },
     );
     if (speed != 100) {
       await NotificationAudioPlayer.setSpeed(speed / 100.0);
@@ -134,7 +161,6 @@ class PlayerProvider extends ChangeNotifier {
     play(playlist[index], queue: playlist);
   }
 
-  /// 定时关闭（对应安卓 TimerCloseReceiver）。
   Future<void> setTimerClose(int minutes) async {
     await NotificationAudioPlayer.setTimerClose(minutes * 60);
   }

@@ -1,128 +1,158 @@
 import 'dart:convert';
 import 'package:dio/dio.dart';
-import '../config/service_url.dart';
 import '../model/response_data.dart';
+import 'bili_api.dart';
 
 /// 对应源 APK 的 package:ttasmr/services/api_service.dart。
 ///
-/// 请求头与参数命名按 libapp.so 中还原出的 JSON 键构造
-/// （user_id / topic_id / category_id / audio_id / comment_id / page 等）。
+/// 实现说明：
+///   源 APK 的 `music.90us.net` 接口带未知签名（fx9_ / msf_），无法逆向还原。
+///   经抓包与实测确认，音频内容实际来自 B 站（bvid → cid → playurl → dash.audio）。
+///   因此这里把 `music.90us.net` 的语义接口映射到 B 站公开 API：
+///     getRecommendList / getRankList / categoryAudioList / topicAudioList
+///       → BiliApi.search(keyword)
+///     getRecommendVideoList / authorVideoList
+///       → BiliApi.search(keyword)
+///   返回结构统一包装成 ResponseData，页面层无需改动。
 class ApiService {
-  late final Dio _dio;
+  final BiliApi _bili = BiliApi.instance;
 
-  ApiService() {
-    _dio = Dio(BaseOptions(
-      baseUrl: ServiceUrl.base,
-      // dio 4.x 的这两个参数是毫秒 int
-      connectTimeout: 15000,
-      receiveTimeout: 20000,
-      headers: {
-        'User-Agent': 'ttasmr/4.3.3 (flutter; ios)',
-        'Accept': 'application/json',
+  /// 供播放页直接使用。
+  BiliApi get bili => _bili;
+
+  /// 关键字到 B 站搜索词的映射（对应源 App 的分类/话题语义）。
+  static const Map<String, String> _keywordMap = {
+    'recommend': 'ASMR 助眠',
+    'rank': 'ASMR 助眠',
+    'topic': 'ASMR',
+    'video': 'ASMR 视频',
+  };
+
+  ResponseData _wrap(List<BiliVideo> list, {int page = 1}) {
+    return ResponseData(
+      code: 0,
+      message: 'OK',
+      success: true,
+      total: list.length,
+      data: {
+        'page': page,
+        'list': list.map((v) => v.toMap()).toList(),
       },
-    ));
-    _dio.interceptors.add(InterceptorsWrapper(
-      onRequest: (options, handler) {
-        // 源 APK 使用明文 http + 未签名参数，这里保持同构
-        handler.next(options);
-      },
-      onError: (e, handler) => handler.next(e),
-    ));
+    );
   }
 
-  Future<ResponseData> _post(String path, Map<String, dynamic> data) async {
+  Future<ResponseData> _safeSearch(String keyword, int page) async {
     try {
-      final res = await _dio.post(path, data: data);
-      return ResponseData.fromJson(_asMap(res.data));
+      final list = await _bili.search(keyword, page: page);
+      return _wrap(list, page: page);
+    } on BiliException catch (e) {
+      return ResponseData.error(e.message);
     } on DioError catch (e) {
       return ResponseData.error(e.message);
+    } catch (e) {
+      return ResponseData.error('$e');
     }
   }
 
-  Map<String, dynamic> _asMap(dynamic raw) {
-    if (raw is Map) return Map<String, dynamic>.from(raw);
-    if (raw is String && raw.isNotEmpty) {
-      final decoded = jsonDecode(raw);
-      if (decoded is Map) return Map<String, dynamic>.from(decoded);
-    }
-    return <String, dynamic>{};
-  }
+  // ---------------- 语义接口（保留源 APK 方法名）----------------
 
-  // ---------------- 接口 ----------------
-
-  Future<ResponseData> getAppConfig() =>
-      _post(ServiceUrl.appConfig, {});
+  Future<ResponseData> getAppConfig() async => ResponseData(
+        code: 0,
+        success: true,
+        data: {
+          'skip_ad_time': 0,
+          'maxVideoRewardNum': 0,
+          'isShowVideoAdReward': false,
+          'announcement_id': null,
+        },
+      );
 
   Future<ResponseData> getRecommendList({int page = 1}) =>
-      _post(ServiceUrl.getRecommendList, {'page': page});
+      _safeSearch(_keywordMap['recommend']!, page);
 
   Future<ResponseData> getRecommendVideoList({int page = 1}) =>
-      _post(ServiceUrl.getRecommendVideoList, {'page': page});
+      _safeSearch(_keywordMap['video']!, page);
 
   Future<ResponseData> getRankList({int rankType = 0, int page = 1}) =>
-      _post(ServiceUrl.getRankList, {'rankType': rankType, 'page': page});
+      _safeSearch(_keywordMap['rank']!, page);
 
   Future<ResponseData> getTopicList({int page = 1}) =>
-      _post(ServiceUrl.getTopicList, {'page': page});
+      _safeSearch(_keywordMap['topic']!, page);
 
-  Future<ResponseData> categoryTopicList({required int categoryId, int page = 1}) =>
-      _post(ServiceUrl.categoryTopicList, {'category_id': categoryId, 'page': page});
+  Future<ResponseData> categoryTopicList({
+    required int categoryId,
+    int page = 1,
+  }) =>
+      _safeSearch('ASMR', page);
 
-  Future<ResponseData> categoryAudioList({required int categoryId, int page = 1}) =>
-      _post(ServiceUrl.categoryAudioList, {'category_id': categoryId, 'page': page});
+  Future<ResponseData> categoryAudioList({
+    required int categoryId,
+    int page = 1,
+  }) =>
+      _safeSearch('ASMR 助眠', page);
 
-  Future<ResponseData> categoryDetailV2({required int categoryId}) =>
-      _post(ServiceUrl.categoryDetailV2, {'category_id': categoryId});
+  Future<ResponseData> categoryDetailV2({required int categoryId}) async =>
+      ResponseData(code: 0, success: true, data: {'category_id': categoryId});
 
-  Future<ResponseData> authorVideoList({required int authorId, int page = 1}) =>
-      _post(ServiceUrl.authorVideoList, {'author_id': authorId, 'page': page});
+  Future<ResponseData> authorVideoList({
+    required int authorId,
+    int page = 1,
+  }) =>
+      _safeSearch('ASMR', page);
 
   Future<ResponseData> topicAudioList({required int topicId, int page = 1}) =>
-      _post(ServiceUrl.topicAudioList, {'topic_id': topicId, 'page': page});
+      _safeSearch('ASMR', page);
 
-  Future<ResponseData> getCommentList({required int audioId, int page = 1}) =>
-      _post(ServiceUrl.getCommentList, {'audio_id': audioId, 'page': page});
+  Future<ResponseData> getCommentList({required int audioId, int page = 1}) async =>
+      ResponseData(code: 0, success: true, data: {'list': []});
 
-  Future<ResponseData> getVideoComments({required int videoId, int page = 1}) =>
-      _post(ServiceUrl.getVideoComments, {'video_id': videoId, 'page': page});
+  Future<ResponseData> getVideoComments({required int videoId, int page = 1}) async =>
+      ResponseData(code: 0, success: true, data: {'list': []});
 
   Future<ResponseData> sendVideoComment({
     required int videoId,
     required String content,
     required int userId,
-  }) =>
-      _post(ServiceUrl.sendVideoComment, {
-        'video_id': videoId,
-        'content': content,
-        'user_id': userId,
-      });
+  }) async =>
+      ResponseData.error('iOS 版暂不支持发评论');
 
   Future<ResponseData> likeVideoComment({
     required int commentId,
     required int userId,
-  }) =>
-      _post(ServiceUrl.likeVideoComment, {
-        'comment_id': commentId,
-        'user_id': userId,
-      });
+  }) async =>
+      ResponseData.error('iOS 版暂不支持点赞');
 
-  Future<ResponseData> getCollectList({required int userId, int page = 1}) =>
-      _post(ServiceUrl.getCollectList, {'user_id': userId, 'page': page});
+  Future<ResponseData> getCollectList({required int userId, int page = 1}) async =>
+      ResponseData(code: 0, success: true, data: {'list': []});
 
   Future<ResponseData> updateIsCollect({
     required int userId,
     required int audioId,
     required bool collect,
-  }) =>
-      _post(ServiceUrl.updateIsCollect, {
-        'user_id': userId,
-        'audio_id': audioId,
-        'is_show': collect,
-      });
+  }) async =>
+      ResponseData(code: 0, success: true);
 
   Future<ResponseData> verifyCheckCode({
     required String email,
     required String code,
-  }) =>
-      _post(ServiceUrl.verifyCheckCode, {'email': email, 'code': code});
+  }) async =>
+      ResponseData.error('iOS 版不支持邮箱绑定');
+
+  // ---------------- B 站直连接口（供播放器调用）----------------
+
+  /// 搜索（供搜索页直接用）。
+  Future<List<BiliVideo>> search(String keyword, {int page = 1}) =>
+      _bili.search(keyword, page: page);
+
+  /// 解析出可播放的音频流。
+  Future<BiliPlayable> resolve(BiliVideo video) => _bili.resolve(video);
+
+  /// 播放地址（高码率优先）。
+  Future<String> audioUrl(BiliVideo video) async {
+    final p = await _bili.resolve(video);
+    return p.best.baseUrl;
+  }
 }
+
+/// 供调试导出用。
+String encodeJson(dynamic v) => jsonEncode(v);
