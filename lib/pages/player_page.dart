@@ -5,6 +5,7 @@ import '../model/video.dart';
 import '../services/api_service.dart';
 import '../providers/player.dart';
 import '../widgets/square_radius_image.dart';
+import '../widgets/liquid_glass.dart';
 
 /// 播放页。
 ///
@@ -97,16 +98,10 @@ class _PlayerPageState extends State<PlayerPage> {
             Center(
               child: Padding(
                 padding: const EdgeInsets.only(right: 12),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: AppTheme.card,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(_quality!,
-                      style: const TextStyle(
-                          color: AppTheme.accent, fontSize: 11)),
+                child: GlassPill(
+                  label: _quality!,
+                  selected: true,
+                  accent: AppTheme.accent,
                 ),
               ),
             ),
@@ -116,12 +111,20 @@ class _PlayerPageState extends State<PlayerPage> {
         child: Column(
           children: [
             const Spacer(flex: 1),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(18),
-              child: SquareRadiusImage(
-                url: v.cover,
-                size: MediaQuery.of(context).size.width * 0.62,
-                radius: 18,
+            LiquidGlass(
+              radius: 26,
+              blur: 8,
+              borderWidth: 1.6,
+              elevate: true,
+              glowColor: AppTheme.accent,
+              padding: const EdgeInsets.all(6),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: SquareRadiusImage(
+                  url: v.cover,
+                  size: MediaQuery.of(context).size.width * 0.60,
+                  radius: 20,
+                ),
               ),
             ),
             const SizedBox(height: 28),
@@ -253,22 +256,19 @@ class _PlayerPageState extends State<PlayerPage> {
         _iconBtn(Icons.repeat, () => p.setCycleMode((p.cycleMode + 1) % 3),
             color: p.cycleMode == 0 ? AppTheme.textSecondary : AppTheme.accent),
         _iconBtn(Icons.skip_previous, p.previous, size: 34),
-        GestureDetector(
+        GlassCircleButton(
+          size: 72,
+          accent: AppTheme.accent,
           onTap: p.isLoading ? null : p.toggle,
-          child: Container(
-            width: 66,
-            height: 66,
-            decoration: const BoxDecoration(
-                color: AppTheme.accent, shape: BoxShape.circle),
-            child: p.isLoading
-                ? const Padding(
-                    padding: EdgeInsets.all(20),
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2, color: Colors.white),
-                  )
-                : Icon(p.isPlaying ? Icons.pause : Icons.play_arrow,
-                    color: Colors.white, size: 36),
-          ),
+          child: p.isLoading
+              ? const SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2, color: Colors.white),
+                )
+              : Icon(p.isPlaying ? Icons.pause : Icons.play_arrow,
+                  color: Colors.white, size: 38),
         ),
         _iconBtn(Icons.skip_next, p.next, size: 34),
         _iconBtn(Icons.speed, () => _showSpeed(context),
@@ -278,15 +278,25 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Widget _bottomActions(BuildContext context, Video v) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-      children: [
-        _action(Icons.favorite_border, '收藏', () {}),
-        _action(Icons.comment_outlined, '${v.commentCount ?? 0}', () {}),
-        _action(Icons.download_outlined, '下载', () {}),
-        _action(Icons.timer_outlined, '定时', () => _showTimer(context)),
-        _action(Icons.share_outlined, '分享', () {}),
-      ],
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: LiquidGlass(
+        radius: 24,
+        blur: 24,
+        tintOpacity: 0.06,
+        elevate: false,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            _action(Icons.favorite_border, '收藏', () {}),
+            _action(Icons.comment_outlined, '${v.commentCount ?? 0}', () {}),
+            _action(Icons.download_outlined, '下载', () {}),
+            _action(Icons.timer_outlined, '定时', () => _showTimer(context)),
+            _action(Icons.share_outlined, '分享', () {}),
+          ],
+        ),
+      ),
     );
   }
 
