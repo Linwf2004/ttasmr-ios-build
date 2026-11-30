@@ -1,6 +1,4 @@
-import 'package:flutter/material.dart';
-import '../config/config.dart';
-
+﻿import 'package:flutter/material.dart';
 /// 对应 package:ttasmr/widgets/toast.dart（bot_toast 的封装）。
 class Toast {
   Toast._();

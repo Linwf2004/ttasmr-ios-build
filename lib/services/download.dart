@@ -11,8 +11,9 @@ import '../common/global.dart';
 ///   - 目录语义与安卓一致（见 Global.downloadDir）
 class DownloadService {
   static final Dio _dio = Dio(BaseOptions(
-    connectTimeout: const Duration(seconds: 20),
-    receiveTimeout: const Duration(minutes: 10),
+    // dio 4.x 的这两个参数是毫秒 int
+    connectTimeout: 20000,
+    receiveTimeout: 600000,
   ));
 
   static Future<void> init() async {

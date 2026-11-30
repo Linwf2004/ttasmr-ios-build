@@ -13,8 +13,9 @@ class ApiService {
   ApiService() {
     _dio = Dio(BaseOptions(
       baseUrl: ServiceUrl.base,
-      connectTimeout: const Duration(seconds: 15),
-      receiveTimeout: const Duration(seconds: 20),
+      // dio 4.x 的这两个参数是毫秒 int
+      connectTimeout: 15000,
+      receiveTimeout: 20000,
       headers: {
         'User-Agent': 'ttasmr/4.3.3 (flutter; ios)',
         'Accept': 'application/json',
@@ -34,7 +35,7 @@ class ApiService {
       final res = await _dio.post(path, data: data);
       return ResponseData.fromJson(_asMap(res.data));
     } on DioError catch (e) {
-      return ResponseData.error(e.message ?? '946');
+      return ResponseData.error(e.message);
     }
   }
 

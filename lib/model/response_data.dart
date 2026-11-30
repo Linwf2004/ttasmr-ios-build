@@ -20,8 +20,8 @@ class ResponseData {
     );
   }
 
-  factory ResponseData.error(String msg) =>
-      ResponseData(code: -1, message: msg, success: false);
+  factory ResponseData.error(String? msg) =>
+      ResponseData(code: -1, message: msg ?? 'request_failed', success: false);
 
   bool get ok => success == true || code == 0 || code == 200;
 

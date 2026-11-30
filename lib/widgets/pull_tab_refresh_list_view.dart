@@ -1,6 +1,4 @@
-import 'package:flutter/material.dart';
-import 'pull_refresh_list_view.dart';
-
+﻿import 'package:flutter/material.dart';
 /// 对应 package:ttasmr/widgets/pull_tab_refresh_list_view.dart。
 /// 带 TabBar 的多列表刷新容器（推荐页的 关注/推荐 切换等场景）。
 class PullTabRefreshListView extends StatelessWidget {

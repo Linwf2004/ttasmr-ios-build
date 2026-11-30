@@ -1,6 +1,5 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../common/app_config.dart';
 import '../common/global.dart';
 import '../config/config.dart';
 import '../services/app_service.dart';

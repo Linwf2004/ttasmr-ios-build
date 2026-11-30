@@ -1,8 +1,5 @@
-import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+﻿import 'package:flutter/material.dart';
 import '../config/config.dart';
-import '../model/model.dart';
-import '../model/user_info.dart';
 import '../services/common_service.dart';
 import '../widgets/common_app_bar.dart';
 import '../dialog/dialogs.dart';

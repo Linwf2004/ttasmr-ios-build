@@ -1,4 +1,6 @@
-import 'package:flutter/foundation.dart';
+// Flutter 3.x 的 foundation 里也有一个 Category 注解类，
+// 与 model/topic.dart 的业务模型 Category 同名，这里隐藏掉框架那个。
+import 'package:flutter/foundation.dart' hide Category;
 import '../model/video.dart';
 import '../model/topic.dart';
 import '../model/comment.dart';
