@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>zh_CN</string>
+	<key>CFBundleDisplayName</key>
+	<string>天天静听</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>ttasmr</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>4.3.3</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
+	<key>CFBundleVersion</key>
+	<string>380</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>UILaunchStoryboardName</key>
+	<string>LaunchScreen</string>
+	<key>UIMainStoryboardFile</key>
+	<string>Main</string>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+		<string>fetch</string>
+		<string>remote-notification</string>
+	</array>
+
+	<!-- ================= 安卓权限 -> iOS 用途描述 =================
+	  源 AndroidManifest 权限与这里的对应关系：
+	    INTERNET / ACCESS_NETWORK_STATE   -> 无需声明（系统默认）
+	    FOREGROUND_SERVICE + WAKE_LOCK    -> UIBackgroundModes: audio（后台稳定播放）
+	    POST_NOTIFICATIONS                -> 通知权限（运行时弹窗，lock screen 控制）
+	    WRITE/READ_EXTERNAL_STORAGE       -> NSPhotoLibraryAddUsageDescription（保存图片/音频）
+	    READ_PHONE_STATE / device_info    -> 不采集，iOS 无需对应
+	    ACCESS_FINE_LOCATION              -> 广告 SDK 用；iOS 上 Pangle 已移除，故不声明
+	    REQUEST_INSTALL_PACKAGES          -> iOS 不适用（应用内无法安装 ipa）
+	    READ_LOGS / QUERY_ALL_PACKAGES    -> Android 专属，iOS 无对应
+	    SYSTEM_ALERT_WINDOW               -> iOS 无对应（不允许悬浮窗）
+	    VIBRATE                           -> 无需声明
+	================================================================ -->
+
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>需要访问相册，用于保存下载的音频文件与图片。</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>需要访问相册，用于选择头像与保存图片。</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>用于语音搜索与录音反馈。</string>
+	<key>NSCameraUsageDescription</key>
+	<string>用于拍摄头像与扫描二维码。</string>
+	<key>NSUserTrackingUsageDescription</key>
+	<string>用于向你提供更相关的推荐内容。</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>用于在局域网内发现并播放本地媒体资源。</string>
+	<key>NSAppleMusicUsageDescription</key>
+	<string>用于读取并播放设备上的音乐文件。</string>
+
+	<!-- ATS：源 APK 中 usesCleartextTraffic="true"，主 API 为 http://music.90us.net。
+	     iOS 默认禁止明文 HTTP，这里按域名精确放行，避免整体关闭 ATS。 -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<false/>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>music.90us.net</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+			</dict>
+			<key>p1.music.126.net</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+			</dict>
+			<key>p2.music.126.net</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+			</dict>
+			<key>api.bilibili.com</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+			</dict>
+		</dict>
+	</dict>
+
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>http</string>
+		<string>https</string>
+		<string>mailto</string>
+		<string>bilibili</string>
+		<string>weixin</string>
+		<string>alipay</string>
+	</array>
+
+	<key>UIViewControllerBasedStatusBarAppearance</key>
+	<false/>
+	<key>UIStatusBarHidden</key>
+	<false/>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+</dict>
+</plist>

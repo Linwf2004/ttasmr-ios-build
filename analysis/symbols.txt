@@ -1,0 +1,5 @@
+0x00314000    20976 _kDartVmSnapshotInstructions
+0x003191f0  5855072 _kDartIsolateSnapshotInstructions
+0x000001f0    14480 _kDartVmSnapshotData
+0x00003a80  3196768 _kDartIsolateSnapshotData
+0x000001c8       32 _kDartSnapshotBuildId

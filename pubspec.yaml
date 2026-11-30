@@ -1,0 +1,46 @@
+name: ttasmr
+description: 天天静听 (Flutter iOS rebuild from 天天静听-arm-v4.3.3.apk)
+publish_to: 'none'
+version: 4.3.3+380
+
+environment:
+  sdk: ">=2.19.0 <4.0.0"
+  flutter: ">=3.10.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  # ---- 仅保留 lib/ 里实际 import 的包，减少云构建失败面 ----
+  # （原 APK 共 85 个第三方包，其余为权限/广告/统计等原生栈，iOS 侧不参与）
+  dio: ^4.0.6
+  provider: ^6.1.2
+  shared_preferences: ^2.2.2
+  sqflite: ^2.3.0
+  path: ^1.9.0
+  flutter_screenutil: ^5.9.0
+  crypto: ^3.0.3
+
+  # 原 APK 内为私有 Android 插件 com.chen.notification_audio_player。
+  # 本地插件以同一 MethodChannel 名称提供 iOS 实现
+  # （AVAudioPlayer + MPNowPlayingInfoCenter + 定时关闭）。
+  notification_audio_player:
+    path: plugins/notification_audio_player
+
+dev_dependencies:
+  flutter_lints: ^3.0.1
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/
+    - assets/logos/common/
+    - assets/logos/player/
+  fonts:
+    - family: MaterialIcons
+      fonts:
+        - asset: assets/fonts/MaterialIcons-Regular.otf

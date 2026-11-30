@@ -1,0 +1,21 @@
+name: notification_audio_player
+description: Local recreation of com.chen.notification_audio_player for iOS (AVAudioPlayer + MPNowPlayingInfoCenter).
+version: 1.0.0
+publish_to: 'none'
+
+environment:
+  sdk: ">=2.18.0 <3.0.0"
+  flutter: ">=3.3.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.chen.notification_audio_player
+        pluginClass: NotificationAudioPlayerPlugin
+      ios:
+        pluginClass: NotificationAudioPlayerPlugin

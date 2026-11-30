@@ -1,0 +1,150 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_id:
+        description: 'Bundle Identifier'
+        required: false
+        default: 'com.chen.ttasmr'
+      display_name:
+        description: 'App 显示名'
+        required: false
+        default: '天天静听'
+  push:
+    tags:
+      - 'v*'
+    paths:
+      - 'lib/**'
+      - 'ios_overlay/**'
+      - 'plugins/**'
+      - 'assets/**'
+      - 'pubspec.yaml'
+      - 'prepare_ios.sh'
+      - '.github/workflows/**'
+
+env:
+  FLUTTER_VERSION: '3.19.6'
+
+jobs:
+  build-ipa:
+    name: Build unsigned IPA
+    runs-on: macos-14
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Toolchain info
+        run: |
+          flutter --version
+          xcodebuild -version
+          ruby --version
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Generate iOS project and apply overlay
+        env:
+          BUNDLE_ID: ${{ github.event.inputs.bundle_id || 'com.chen.ttasmr' }}
+          DISPLAY_NAME: ${{ github.event.inputs.display_name || '天天静听' }}
+        run: |
+          chmod +x prepare_ios.sh
+          ./prepare_ios.sh
+
+      - name: Pod install
+        working-directory: ios
+        run: |
+          pod repo update || true
+          pod install --deployment=false
+
+      - name: Analyze (non-blocking)
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings || true
+
+      - name: Build iOS (release, no codesign)
+        run: |
+          flutter build ios --release --no-codesign \
+            --build-name=4.3.3 --build-number=380
+
+      - name: Verify built app
+        run: |
+          set -euo pipefail
+          APP="build/ios/iphoneos/Runner.app"
+          if [ ! -d "$APP" ]; then
+            echo "::error::Runner.app not generated"
+            ls -la build/ios/iphoneos 2>/dev/null || true
+            exit 1
+          fi
+          echo "=== Runner.app ==="
+          ls -la "$APP"
+          echo "=== binary ==="
+          file "$APP/Runner"
+          echo "=== arch ==="
+          lipo -archs "$APP/Runner" || true
+          echo "=== frameworks ==="
+          ls -la "$APP/Frameworks" 2>/dev/null || true
+          echo "=== size ==="
+          du -sh "$APP"
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP="build/ios/iphoneos/Runner.app"
+          OUT="build/ipa"
+          IPA="$OUT/ttasmr-unsigned.ipa"
+
+          rm -rf build/ipa_payload
+          mkdir -p build/ipa_payload/Payload "$OUT"
+          cp -R "$APP" build/ipa_payload/Payload/
+          ( cd build/ipa_payload && zip -qry ttasmr-unsigned.ipa Payload )
+          mv build/ipa_payload/ttasmr-unsigned.ipa "$IPA"
+
+          ls -lh "$IPA"
+          unzip -l "$IPA" | head -n 20
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ttasmr-unsigned-ipa
+          path: build/ipa/ttasmr-unsigned.ipa
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            build/ios/**
+            ios/Podfile.lock
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Write summary
+        if: success()
+        run: |
+          IPA="build/ipa/ttasmr-unsigned.ipa"
+          SIZE=$(du -h "$IPA" | cut -f1)
+          ARCH=$(lipo -archs build/ios/iphoneos/Runner.app/Runner 2>/dev/null || echo arm64)
+          {
+            echo "## ✅ IPA 构建成功"
+            echo ""
+            echo "| 项 | 值 |"
+            echo "|---|---|"
+            echo "| 文件 | \`ttasmr-unsigned.ipa\` |"
+            echo "| 大小 | $SIZE |"
+            echo "| 架构 | $ARCH |"
+            echo "| Bundle ID | ${{ github.event.inputs.bundle_id || 'com.chen.ttasmr' }} |"
+            echo "| Flutter | ${{ env.FLUTTER_VERSION }} |"
+            echo ""
+            echo "在页面底部 **Artifacts** 下载 \`ttasmr-unsigned-ipa\`。"
+          } >> "$GITHUB_STEP_SUMMARY"
