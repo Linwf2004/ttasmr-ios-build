@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import '../config/config.dart';
 import '../widgets/common_app_bar.dart';
 import 'author_page.dart';
@@ -25,7 +25,12 @@ class FocusPage extends StatelessWidget {
             TextButton(
               onPressed: () => Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => const AuthorPage()),
+                MaterialPageRoute(
+                  builder: (_) => const AuthorPage(
+                    mid: 0,
+                    name: 'ASMR',
+                  ),
+                ),
               ),
               child: const Text('随便看看',
                   style: TextStyle(color: AppTheme.accent, fontSize: 13)),

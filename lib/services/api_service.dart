@@ -43,8 +43,8 @@ class ApiService {
 
   Future<ResponseData> _safeSearch(String keyword, int page) async {
     try {
-      final list = await _bili.search(keyword, page: page);
-      return _wrap(list, page: page);
+      final result = await _bili.search(keyword, page: page);
+      return _wrap(result.videos, page: page);
     } on BiliException catch (e) {
       return ResponseData.error(e.message);
     } on DioError catch (e) {
@@ -140,8 +140,14 @@ class ApiService {
 
   // ---------------- B 站直连接口（供播放器调用）----------------
 
-  /// 搜索（供搜索页直接用）。
-  Future<List<BiliVideo>> search(String keyword, {int page = 1}) =>
+  /// 搜索（供页面直接用，返回列表）。
+  Future<List<BiliVideo>> search(String keyword, {int page = 1, String order = 'totalrank'}) async {
+    final r = await _bili.search(keyword, page: page, order: order);
+    return r.videos;
+  }
+
+  /// 搜索（带分页信息）。
+  Future<BiliSearchResult> searchResult(String keyword, {int page = 1}) =>
       _bili.search(keyword, page: page);
 
   /// 解析出可播放的音频流。

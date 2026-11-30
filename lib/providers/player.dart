@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:notification_audio_player/notification_audio_player.dart';
-import '../model/video.dart';
+import '../model/playing_track.dart';
 
 /// 播放状态机。
 ///
@@ -9,7 +9,7 @@ import '../model/video.dart';
 /// 播放内核：本地插件 notification_audio_player
 ///   → iOS 侧先用 URLSession（带 Referer）下载到沙盒，再 AVAudioPlayer 播放。
 class PlayerProvider extends ChangeNotifier {
-  Video? current;
+  PlayingTrack? current;
   bool isPlaying = false;
   bool isLoading = false;
   String? errorMessage;
@@ -18,7 +18,7 @@ class PlayerProvider extends ChangeNotifier {
   int speed = 100;
   int cycleMode = 0; // 0 顺序 1 单曲 2 随机
 
-  List<Video> playlist = [];
+  List<PlayingTrack> playlist = [];
   int index = 0;
 
   StreamSubscription<dynamic>? _sub;
@@ -74,41 +74,49 @@ class PlayerProvider extends ChangeNotifier {
     }
   }
 
-  /// 播放一条音频。video.audioUrl 必须是已解析好的 B 站 CDN 直链。
-  Future<void> play(Video v, {List<Video>? queue}) async {
-    current = v;
-    duration = v.duration;
+  /// 直接播放已解析好的音频 URL（B 站 CDN 直链）。
+  /// 插件内部会带上 Referer 下载到沙盒再播放。
+  Future<void> playUrl({
+    required String url,
+    required String title,
+    String author = '',
+    String cover = '',
+    int durationMillis = 0,
+  }) async {
+    current = PlayingTrack(
+      url: url,
+      title: title,
+      author: author,
+      cover: cover,
+      durationMillis: durationMillis,
+    );
+    duration = Duration(milliseconds: durationMillis);
     position = Duration.zero;
     isPlaying = true;
     isLoading = true;
     errorMessage = null;
-    if (queue != null && queue.isNotEmpty) {
-      playlist = queue;
-      index = queue.indexWhere((e) => e.audioId == v.audioId);
-      if (index < 0) index = 0;
-    }
     notifyListeners();
     await _playCurrent();
   }
 
+  /// 播放一条音频。video.audioUrl 必须是已解析好的 B 站 CDN 直链。
+
+
   Future<void> _playCurrent() async {
-    final v = current;
-    if (v == null) return;
-    final url = v.bestAudioUrl;
-    if (url.isEmpty) {
+    final t = current;
+    if (t == null) return;
+    if (t.url.isEmpty) {
       isLoading = false;
       errorMessage = '音频地址为空，请重新选择';
       notifyListeners();
       return;
     }
     await NotificationAudioPlayer.play(
-      url,
-      title: v.title,
-      author: v.authorName,
-      cover: v.cover,
-      headers: const {
-        'Referer': 'https://www.bilibili.com',
-      },
+      t.url,
+      title: t.title,
+      author: t.author,
+      cover: t.cover,
+      headers: const {'Referer': 'https://www.bilibili.com'},
     );
     if (speed != 100) {
       await NotificationAudioPlayer.setSpeed(speed / 100.0);
@@ -152,13 +160,23 @@ class PlayerProvider extends ChangeNotifier {
   void next() {
     if (playlist.isEmpty) return;
     index = (index + 1) % playlist.length;
-    play(playlist[index], queue: playlist);
+    _switchTo(playlist[index]);
   }
 
   void previous() {
     if (playlist.isEmpty) return;
     index = (index - 1 + playlist.length) % playlist.length;
-    play(playlist[index], queue: playlist);
+    _switchTo(playlist[index]);
+  }
+
+  void _switchTo(PlayingTrack t) {
+    current = t;
+    duration = t.duration;
+    position = Duration.zero;
+    isPlaying = true;
+    isLoading = true;
+    notifyListeners();
+    _playCurrent();
   }
 
   Future<void> setTimerClose(int minutes) async {

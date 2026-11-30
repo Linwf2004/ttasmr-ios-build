@@ -1,2 +1,1 @@
-﻿/// 对应 package:ttasmr/pages/video_list_page.dart。
-export 'video_page.dart' show VideoListPage;
+// 兼容旧路径：VideoListPage 已合并进 VideoPage，见 pages/video_page.dart。

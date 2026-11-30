@@ -1,24 +1,33 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../config/config.dart';
-import '../model/video.dart';
 import '../services/api_service.dart';
 import '../providers/player.dart';
-import '../widgets/square_radius_image.dart';
 import '../widgets/liquid_glass.dart';
 
 /// 播放页。
 ///
-/// 数据链路（实测可用）：
-///   video.videoId(bvid) → /x/web-interface/view → cid
-///   → /x/player/playurl?bvid&cid&fnval=16 → dash.audio[0].baseUrl
-///   → 带 Referer 下载到沙盒 → AVAudioPlayer 播放
+/// 数据链路（实测可用，无需登录）：
+///   bvid → /x/web-interface/view → cid
+///        → /x/player/playurl?bvid&cid&fnval=16 → dash.audio[].baseUrl
+///        → 带 Referer 下载到沙盒 → AVAudioPlayer 播放
 class PlayerPage extends StatefulWidget {
-  final Video video;
-  final List<Video> queue;
+  const PlayerPage({
+    Key? key,
+    required this.bvid,
+    required this.title,
+    this.cover = '',
+    this.author = '',
+    this.durationSeconds = 0,
+    this.queue = const [],
+  }) : super(key: key);
 
-  const PlayerPage({Key? key, required this.video, this.queue = const []})
-      : super(key: key);
+  final String bvid;
+  final String title;
+  final String cover;
+  final String author;
+  final int durationSeconds;
+  final List<String> queue; // 预留：同列表 bvid
 
   @override
   State<PlayerPage> createState() => _PlayerPageState();
@@ -26,54 +35,54 @@ class PlayerPage extends StatefulWidget {
 
 class _PlayerPageState extends State<PlayerPage> {
   bool _resolving = true;
-  String? _resolveError;
+  String? _error;
   String? _quality;
+  int _duration = 0;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _resolveAndPlay());
+    _duration = widget.durationSeconds;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _resolve());
   }
 
-  Future<void> _resolveAndPlay() async {
+  Future<void> _resolve() async {
+    if (!mounted) return;
     setState(() {
       _resolving = true;
-      _resolveError = null;
+      _error = null;
     });
 
     final api = context.read<ApiService>();
     final player = context.read<PlayerProvider>();
 
     try {
-      final bvid = widget.video.bvid;
-      if (bvid == null || bvid.isEmpty) {
-        throw Exception('缺少 bvid，无法解析播放地址');
-      }
+      if (widget.bvid.isEmpty) throw Exception('缺少 bvid');
 
-      // 1) 取 cid
-      final detail = await api.bili.detail(bvid);
-      // 2) 取音频流
+      final detail = await api.bili.detail(widget.bvid);
       final streams =
-          await api.bili.audioStreams(bvid: bvid, cid: detail.cid);
+          await api.bili.audioStreams(bvid: widget.bvid, cid: detail.cid);
       if (streams.isEmpty) throw Exception('该视频没有可用音频流');
 
       final best = streams.first;
       _quality = best.qualityLabel;
-
-      // 3) 组装成可播的 Video
-      final playable = widget.video.copyWith(
-        audioUrlHigh: best.baseUrl,
-        durationMillis: detail.duration * 1000,
-      );
+      _duration = detail.duration;
 
       if (!mounted) return;
       setState(() => _resolving = false);
-      await player.play(playable, queue: widget.queue);
+
+      await player.playUrl(
+        url: best.baseUrl,
+        title: detail.title,
+        author: detail.owner,
+        cover: detail.pic,
+        durationMillis: detail.duration * 1000,
+      );
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _resolving = false;
-        _resolveError = '$e';
+        _error = '$e';
       });
     }
   }
@@ -81,7 +90,9 @@ class _PlayerPageState extends State<PlayerPage> {
   @override
   Widget build(BuildContext context) {
     final player = context.watch<PlayerProvider>();
-    final v = player.current ?? widget.video;
+    final total = player.duration.inMilliseconds > 0
+        ? player.duration
+        : Duration(seconds: _duration);
 
     return Scaffold(
       backgroundColor: AppTheme.bg,
@@ -110,28 +121,34 @@ class _PlayerPageState extends State<PlayerPage> {
       body: SafeArea(
         child: Column(
           children: [
-            const Spacer(flex: 1),
+            const Spacer(),
             LiquidGlass(
               radius: 26,
               blur: 8,
               borderWidth: 1.6,
-              elevate: true,
               glowColor: AppTheme.accent,
               padding: const EdgeInsets.all(6),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(20),
-                child: SquareRadiusImage(
-                  url: v.cover,
-                  size: MediaQuery.of(context).size.width * 0.60,
-                  radius: 20,
+                child: SizedBox(
+                  width: MediaQuery.of(context).size.width * 0.60,
+                  height: MediaQuery.of(context).size.width * 0.60,
+                  child: widget.cover.isEmpty
+                      ? Container(color: AppTheme.card)
+                      : Image.network(
+                          widget.cover,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) =>
+                              Container(color: AppTheme.card),
+                        ),
                 ),
               ),
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 26),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24),
               child: Text(
-                v.title ?? '未命名',
+                player.current?.title ?? widget.title,
                 textAlign: TextAlign.center,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
@@ -145,23 +162,23 @@ class _PlayerPageState extends State<PlayerPage> {
             ),
             const SizedBox(height: 8),
             Text(
-              v.authorName ?? '',
+              player.current?.authorName ?? widget.author,
               style:
                   const TextStyle(color: AppTheme.textSecondary, fontSize: 12),
             ),
             const Spacer(),
-            if (_resolveError != null) _errorBox(),
-            if (player.errorMessage != null && _resolveError == null)
-              _errorBox(msg: player.errorMessage),
+            if (_error != null) _errorBox(_error!),
+            if (player.errorMessage != null && _error == null)
+              _errorBox(player.errorMessage!),
             if (_resolving)
               const Padding(
-                padding: EdgeInsets.only(bottom: 16),
+                padding: EdgeInsets.only(bottom: 14),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     SizedBox(
-                        width: 14,
-                        height: 14,
+                        width: 13,
+                        height: 13,
                         child: CircularProgressIndicator(strokeWidth: 2)),
                     SizedBox(width: 8),
                     Text('解析播放地址…',
@@ -170,24 +187,19 @@ class _PlayerPageState extends State<PlayerPage> {
                   ],
                 ),
               ),
-            _progressBar(player),
-            const SizedBox(height: 6),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: const [],
-            ),
-            const SizedBox(height: 12),
+            _progress(player, total),
+            const SizedBox(height: 10),
             _controls(player),
             const SizedBox(height: 18),
-            _bottomActions(context, v),
-            const SizedBox(height: 26),
+            _bottomActions(context),
+            const SizedBox(height: 24),
           ],
         ),
       ),
     );
   }
 
-  Widget _errorBox({String? msg}) {
+  Widget _errorBox(String msg) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
       child: Container(
@@ -197,7 +209,7 @@ class _PlayerPageState extends State<PlayerPage> {
           borderRadius: BorderRadius.circular(10),
         ),
         child: Text(
-          msg ?? _resolveError ?? '播放失败',
+          msg,
           textAlign: TextAlign.center,
           style: const TextStyle(color: Color(0xFFEF8FA6), fontSize: 12),
         ),
@@ -205,11 +217,10 @@ class _PlayerPageState extends State<PlayerPage> {
     );
   }
 
-  Widget _progressBar(PlayerProvider p) {
-    final total = p.duration.inMilliseconds;
-    final value = total <= 0
-        ? 0.0
-        : (p.position.inMilliseconds / total).clamp(0.0, 1.0);
+  Widget _progress(PlayerProvider p, Duration total) {
+    final ms = total.inMilliseconds;
+    final value =
+        ms <= 0 ? 0.0 : (p.position.inMilliseconds / ms).clamp(0.0, 1.0);
     return Column(
       children: [
         Padding(
@@ -226,7 +237,7 @@ class _PlayerPageState extends State<PlayerPage> {
             child: Slider(
               value: value.toDouble(),
               onChanged: (val) {
-                p.seek(Duration(milliseconds: (total * val).round()));
+                p.seek(Duration(milliseconds: (ms * val).round()));
               },
             ),
           ),
@@ -239,7 +250,7 @@ class _PlayerPageState extends State<PlayerPage> {
               Text(_fmt(p.position),
                   style: const TextStyle(
                       color: AppTheme.textSecondary, fontSize: 11)),
-              Text(_fmt(p.duration),
+              Text(_fmt(total),
                   style: const TextStyle(
                       color: AppTheme.textSecondary, fontSize: 11)),
             ],
@@ -253,9 +264,19 @@ class _PlayerPageState extends State<PlayerPage> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: [
-        _iconBtn(Icons.repeat, () => p.setCycleMode((p.cycleMode + 1) % 3),
-            color: p.cycleMode == 0 ? AppTheme.textSecondary : AppTheme.accent),
-        _iconBtn(Icons.skip_previous, p.previous, size: 34),
+        IconButton(
+          icon: Icon(Icons.repeat,
+              size: 26,
+              color: p.cycleMode == 0
+                  ? AppTheme.textSecondary
+                  : AppTheme.accent),
+          onPressed: () => p.setCycleMode((p.cycleMode + 1) % 3),
+        ),
+        IconButton(
+          icon: const Icon(Icons.skip_previous,
+              size: 34, color: AppTheme.textPrimary),
+          onPressed: p.previous,
+        ),
         GlassCircleButton(
           size: 72,
           accent: AppTheme.accent,
@@ -270,14 +291,21 @@ class _PlayerPageState extends State<PlayerPage> {
               : Icon(p.isPlaying ? Icons.pause : Icons.play_arrow,
                   color: Colors.white, size: 38),
         ),
-        _iconBtn(Icons.skip_next, p.next, size: 34),
-        _iconBtn(Icons.speed, () => _showSpeed(context),
-            color: AppTheme.textSecondary),
+        IconButton(
+          icon: const Icon(Icons.skip_next,
+              size: 34, color: AppTheme.textPrimary),
+          onPressed: p.next,
+        ),
+        IconButton(
+          icon: const Icon(Icons.speed,
+              size: 26, color: AppTheme.textSecondary),
+          onPressed: () => _showSpeed(context),
+        ),
       ],
     );
   }
 
-  Widget _bottomActions(BuildContext context, Video v) {
+  Widget _bottomActions(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: LiquidGlass(
@@ -290,21 +318,13 @@ class _PlayerPageState extends State<PlayerPage> {
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
             _action(Icons.favorite_border, '收藏', () {}),
-            _action(Icons.comment_outlined, '${v.commentCount ?? 0}', () {}),
+            _action(Icons.comment_outlined, '评论', () {}),
             _action(Icons.download_outlined, '下载', () {}),
             _action(Icons.timer_outlined, '定时', () => _showTimer(context)),
             _action(Icons.share_outlined, '分享', () {}),
           ],
         ),
       ),
-    );
-  }
-
-  Widget _iconBtn(IconData icon, VoidCallback onTap,
-      {double size = 26, Color? color}) {
-    return IconButton(
-      icon: Icon(icon, size: size, color: color ?? AppTheme.textPrimary),
-      onPressed: onTap,
     );
   }
 
@@ -325,8 +345,12 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   String _fmt(Duration d) {
-    final m = d.inMinutes;
+    final h = d.inHours;
+    final m = d.inMinutes % 60;
     final s = d.inSeconds % 60;
+    if (h > 0) {
+      return '$h:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+    }
     return '$m:${s.toString().padLeft(2, '0')}';
   }
 

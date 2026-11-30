@@ -1,65 +1,101 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../config/config.dart';
-import '../widgets/common_app_bar.dart';
+import '../services/api_service.dart';
+import '../services/bili_api.dart';
+import '../widgets/video_grid_card.dart';
+import 'player_page.dart';
 
-/// 对应 package:ttasmr/pages/video_page.dart + video_list_page.dart。
-/// 安卓端有独立的 VideoPreviewActivity（launchMode=singleTask,
-/// screenOrientation=portrait）承载视频预览，iOS 侧用同等页面替代。
-class VideoPage extends StatelessWidget {
-  final String? url;
-  final String? title;
-
-  const VideoPage({Key? key, this.url, this.title}) : super(key: key);
+/// 视频页。截图：两列/三列视频网格，带时长角标。
+class VideoPage extends StatefulWidget {
+  const VideoPage({Key? key}) : super(key: key);
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        elevation: 0,
-        title: Text(title ?? '视频', style: const TextStyle(fontSize: 14)),
-        iconTheme: const IconThemeData(color: Colors.white),
-      ),
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.play_circle_outline, size: 72, color: Colors.white24),
-            const SizedBox(height: 16),
-            Text(
-              url ?? '该视频无法正常播放\n可能已被植入木马或广告弹窗等恶意代码',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                  color: AppTheme.textSecondary, fontSize: 13, height: 1.7),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  State<VideoPage> createState() => _VideoPageState();
 }
 
-/// 对应 video_list_page.dart。
-class VideoListPage extends StatelessWidget {
-  const VideoListPage({Key? key}) : super(key: key);
+class _VideoPageState extends State<VideoPage>
+    with AutomaticKeepAliveClientMixin {
+  bool _loading = true;
+  String? _error;
+  List<BiliVideo> _list = [];
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final api = context.read<ApiService>();
+      final list = await api.search('ASMR 视频', page: 1);
+      if (!mounted) return;
+      setState(() {
+        _list = list;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = '$e';
+        _loading = false;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.bg,
-      appBar: CommonAppBar(title: '视频'),
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Image.asset('logos/player/video.png',
-                width: 56, height: 56, color: AppTheme.textSecondary),
-            const SizedBox(height: 14),
-            const Text('暂无视频内容',
-                style: TextStyle(color: AppTheme.textSecondary, fontSize: 13)),
-          ],
+    super.build(context);
+    if (_loading) {
+      return const Center(
+        child: CircularProgressIndicator(
+            strokeWidth: 2, valueColor: AlwaysStoppedAnimation(AppTheme.accent)),
+      );
+    }
+    if (_error != null) {
+      return Center(
+        child: Text(_error!,
+            style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12)),
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: _load,
+      color: AppTheme.accent,
+      child: GridView.builder(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 90),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 3,
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 10,
+          childAspectRatio: 0.70,
         ),
+        itemCount: _list.length,
+        itemBuilder: (context, i) {
+          final v = _list[i];
+          return VideoGridCard(
+            video: v,
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => PlayerPage(
+                  bvid: v.bvid,
+                  title: v.title,
+                  cover: v.cover,
+                  author: v.author,
+                  durationSeconds: v.duration,
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }

@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import '../config/config.dart';
 import '../services/common_service.dart';
 import '../widgets/common_app_bar.dart';
@@ -11,7 +11,10 @@ import 'history_page.dart';
 /// 源 APK 文案：`我的`头像右边点击编辑按钮 / 进入我的资料页面 / 点击昵称 /
 /// 性别即可更改资料。
 class PersonPage extends StatelessWidget {
-  const PersonPage({Key? key}) : super(key: key);
+  const PersonPage({Key? key, this.embedded = false}) : super(key: key);
+
+  /// embedded=true 时嵌在首页 Tab 里，不显示返回按钮。
+  final bool embedded;
 
   @override
   Widget build(BuildContext context) {
@@ -20,7 +23,7 @@ class PersonPage extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: AppTheme.bg,
-      appBar: CommonAppBar(title: '我的'),
+      appBar: embedded ? null : CommonAppBar(title: '我的'),
       body: ListView(
         children: [
           const SizedBox(height: 10),

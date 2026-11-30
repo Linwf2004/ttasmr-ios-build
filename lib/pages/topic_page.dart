@@ -56,7 +56,10 @@ class _TopicPageState extends State<TopicPage> {
                   onTap: () => Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => TopicDetailPage(topic: t),
+                      builder: (_) => TopicDetailPage(
+                title: '# ',
+                keyword: 'ASMR ',
+              ),
                     ),
                   ),
                   child: Container(

@@ -78,7 +78,13 @@ class _VideoTile extends StatelessWidget {
       onTap: () => Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => PlayerPage(video: video, queue: queue),
+          builder: (_) => PlayerPage(
+            bvid: video.bvid ?? '',
+            title: video.title ?? '',
+            cover: video.cover ?? '',
+            author: video.authorName ?? '',
+            durationSeconds: ((video.durationMillis ?? 0) / 1000).round(),
+          ),
         ),
       ),
       child: Padding(
