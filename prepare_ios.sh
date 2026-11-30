@@ -39,8 +39,57 @@ cd "$ROOT"
 echo "==> 3/6 搬入 ios/（保留已有 ios_overlay）"
 rm -rf ios
 cp -R "$TMPGEN/ttasmr/ios" ./ios
-# 清掉模板里我们不需要的 Android / web 等目录（如果生成了）
 rm -rf "$TMPGEN"
+
+# 新版 flutter create 不生成 Podfile（推迟到首次 build），这里补一份标准的。
+# 内容与 Flutter 官方模板一致，只把部署目标定成 12.0。
+if [ ! -f ios/Podfile ]; then
+  echo "    生成 Podfile"
+  cat > ios/Podfile <<'PODFILE'
+platform :ios, '12.0'
+
+ENV['COCOAPODS_DISABLE_STATS'] = 'true'
+
+project 'Runner', {
+  'Debug' => :debug,
+  'Profile' => :release,
+  'Release' => :release,
+}
+
+def flutter_root
+  generated_xcode_build_settings_path = File.expand_path(File.join('..', 'Flutter', 'Generated.xcconfig'), __FILE__)
+  unless File.exist?(generated_xcode_build_settings_path)
+    raise "#{generated_xcode_build_settings_path} must exist. Run flutter pub get first."
+  end
+
+  File.foreach(generated_xcode_build_settings_path) do |line|
+    matches = line.match(/FLUTTER_ROOT\=(.*)/)
+    return matches[1].strip if matches
+  end
+  raise "FLUTTER_ROOT not found in #{generated_xcode_build_settings_path}. Try deleting Generated.xcconfig, then run flutter pub get"
+end
+
+require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelper'), flutter_root)
+
+flutter_ios_podfile_setup
+
+target 'Runner' do
+  use_frameworks!
+
+  flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
+end
+
+post_install do |installer|
+  installer.pods_project.targets.each do |target|
+    flutter_additional_ios_build_settings(target)
+    target.build_configurations.each do |config|
+      config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '12.0'
+      config.build_settings['ENABLE_BITCODE'] = 'NO'
+    end
+  end
+end
+PODFILE
+fi
 
 echo "==> 4/6 叠加自定义 Runner 源文件"
 cp ios_overlay/Runner/AppDelegate.swift         ios/Runner/AppDelegate.swift
@@ -102,9 +151,21 @@ pb_set() {
     || /usr/libexec/PlistBuddy -c "Add :$1 string $2" "$PLIST"
 }
 pb_set CFBundleIdentifier "$BUNDLE_ID"
-pb_set CFBundleDisplayName "$DISPLAY_NAME"
 pb_set CFBundleShortVersionString "4.3.3"
 pb_set CFBundleVersion "380"
+
+# 中文显示名用 PlistBuddy 写入会因编码/引号处理变成 ????
+# 改用 python3 直接改 plist，保证 UTF-8 正确。
+python3 - "$PLIST" "$DISPLAY_NAME" <<'PY'
+import plistlib, sys
+path, name = sys.argv[1], sys.argv[2]
+with open(path, 'rb') as f:
+    d = plistlib.load(f)
+d['CFBundleDisplayName'] = name
+with open(path, 'wb') as f:
+    plistlib.dump(d, f)
+print('CFBundleDisplayName set to:', name)
+PY
 
 if [ -f ios/Podfile ]; then
   sed -i '' "s/^# platform :ios,.*/platform :ios, '12.0'/" ios/Podfile 2>/dev/null || true
