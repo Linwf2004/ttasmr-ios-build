@@ -83,6 +83,9 @@ jobs:
           #
           # 所以我们不让 flutter 决定产物位置：先跑一次让 flutter assemble
           # 把 Dart AOT / flutter_assets 准备好，再用 xcodebuild 自己出 app。
+          # 源 APK 用了 MaterialIcons 里没有的字形（如 U+F670），
+          # tree-shake-icons 会因此 abort，整体关掉。
+          export TREE_SHAKE_ICONS=false
           set +e
           flutter build ios --release --no-codesign \
             --build-name=4.3.3 --build-number=380 > build/flutter_build.log 2>&1
@@ -93,6 +96,8 @@ jobs:
 
           # 现在用 xcodebuild 直接构建到我们指定的目录。
           # 这时 flutter_assets 已由上面的 flutter assemble 生成，Run Script 不会再卡。
+          # 关掉图标树抖动：源 APK 里用到了一些不在 MaterialIcons 中的
+          # 字形（U+F670 等），tree-shake-icons 会以此为由 abort。
           export PATH="$FLUTTER_ROOT/bin:$PATH"
           cd ios
           xcodebuild \
@@ -102,6 +107,8 @@ jobs:
             -sdk iphoneos \
             -derivedDataPath ../build/ios_dd \
             CODE_SIGNING_ALLOWED=NO \
+            TREE_SHAKE_ICONS=false \
+            DART_OBFUSCATION=false \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             EXPANDED_CODE_SIGN_IDENTITY="" \
