@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../config/config.dart';
 import '../providers/player.dart';
-import '../widgets/liquid_glass.dart';
+import '../widgets/control_glass.dart';
 import 'recommend_page.dart';
 import 'video_page.dart';
 import 'anchor_page.dart';
@@ -13,9 +13,10 @@ import 'search_page.dart';
 
 /// 首页。
 ///
-/// 布局：顶部轻量栏（抽屉 + 标题 + 搜索）+ 内容区 + 底部 Tab 栏（液态玻璃）
-/// Tab：我的 / 推荐 / 视频 / 主播 / 排行
-/// 另加全局迷你播放条，吸附在 Tab 栏上方。
+/// 布局：内容区（RepaintBoundary，作为玻璃的折射源）+ 浮在上面的控制层
+///   - 顶部标题栏（玻璃）
+///   - 底部 Tab 栏（shader 液态玻璃，折射下层内容）
+///   - 迷你播放条（shader 液态玻璃）
 class IndexPage extends StatefulWidget {
   const IndexPage({Key? key}) : super(key: key);
 
@@ -25,6 +26,9 @@ class IndexPage extends StatefulWidget {
 
 class _IndexPageState extends State<IndexPage> {
   int _index = 1;
+  final _contentKey = GlobalKey();
+  final _tabKey = GlobalKey();
+  final _miniKey = GlobalKey();
 
   static const _tabs = [
     _TabItem('我的', Icons.person_outline, Icons.person),
@@ -42,31 +46,75 @@ class _IndexPageState extends State<IndexPage> {
     RankPage(),
   ];
 
+  /// 获取某个控件相对内容区的左上角坐标。
+  Offset _offsetInContent(GlobalKey key) {
+    final box = key.currentContext?.findRenderObject() as RenderBox?;
+    final content = _contentKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || content == null || !box.hasSize) return Offset.zero;
+    final global = box.localToGlobal(Offset.zero);
+    final contentGlobal = content.localToGlobal(Offset.zero);
+    return global - contentGlobal;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final bottom = MediaQuery.of(context).padding.bottom;
+    final tabH = 64.0 + bottom;
+    final tabOffset = _offsetInContent(_tabKey);
+    final miniOffset = _offsetInContent(_miniKey);
+
     return Scaffold(
       backgroundColor: AppTheme.bg,
       drawer: const DrawerPage(),
       extendBody: true,
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            _topBar(),
-            Expanded(
-              child: IndexedStack(index: _index, children: _pages),
-            ),
-          ],
-        ),
-      ),
-      bottomNavigationBar: Column(
-        mainAxisSize: MainAxisSize.min,
+      resizeToAvoidBottomInset: false,
+      body: Stack(
         children: [
-          const MiniPlayerBar(),
-          _GlassTabBar(
-            tabs: _tabs,
-            index: _index,
-            onTap: (i) => setState(() => _index = i),
+          // ===== 内容区（折射源）=====
+          Positioned.fill(
+            child: RepaintBoundary(
+              key: _contentKey,
+              child: Column(
+                children: [
+                  _topBar(),
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(bottom: tabH + 44),
+                      child: IndexedStack(index: _index, children: _pages),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // ===== 控制层：迷你播放条 =====
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: tabH + 4,
+            child: MiniPlayerBar(
+              controlKey: _miniKey,
+              backdropKey: _contentKey,
+              offsetX: miniOffset.dx,
+              offsetY: miniOffset.dy,
+            ),
+          ),
+
+          // ===== 控制层：底部 Tab =====
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: _GlassTabBar(
+              controlKey: _tabKey,
+              backdropKey: _contentKey,
+              offsetX: tabOffset.dx,
+              offsetY: tabOffset.dy,
+              tabs: _tabs,
+              index: _index,
+              onTap: (i) => setState(() => _index = i),
+            ),
           ),
         ],
       ),
@@ -113,14 +161,22 @@ class _TabItem {
   const _TabItem(this.label, this.icon, this.active);
 }
 
-/// 底部 Tab 栏（液态玻璃材质）。
+/// 底部 Tab 栏（shader 液态玻璃）。
 class _GlassTabBar extends StatelessWidget {
   const _GlassTabBar({
+    required this.controlKey,
+    required this.backdropKey,
+    required this.offsetX,
+    required this.offsetY,
     required this.tabs,
     required this.index,
     required this.onTap,
   });
 
+  final GlobalKey controlKey;
+  final GlobalKey backdropKey;
+  final double offsetX;
+  final double offsetY;
   final List<_TabItem> tabs;
   final int index;
   final ValueChanged<int> onTap;
@@ -128,13 +184,19 @@ class _GlassTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bottom = MediaQuery.of(context).padding.bottom;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(12, 0, 12, bottom > 0 ? bottom : 10),
-      child: LiquidGlass(
+    return Container(
+      key: controlKey,
+      padding: EdgeInsets.fromLTRB(12, 8, 12, bottom > 0 ? bottom : 10),
+      child: ControlGlass(
+        backdropKey: backdropKey,
+        offsetX: offsetX,
+        offsetY: offsetY,
         radius: 30,
-        blur: 30,
-        tintOpacity: 0.08,
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
+        refraction: 7.0,
+        highlight: 0.55,
+        tint: const Color(0x14FFFFFF),
+        accent: AppTheme.accent,
+        height: 56,
         child: Row(
           children: List.generate(tabs.length, (i) {
             final active = i == index;
@@ -190,9 +252,20 @@ class _GlassTabBar extends StatelessWidget {
   }
 }
 
-/// 全局迷你播放条。无播放内容时不占位。
+/// 全局迷你播放条（shader 液态玻璃）。无播放内容时不占位。
 class MiniPlayerBar extends StatelessWidget {
-  const MiniPlayerBar({Key? key}) : super(key: key);
+  const MiniPlayerBar({
+    Key? key,
+    this.controlKey,
+    required this.backdropKey,
+    required this.offsetX,
+    required this.offsetY,
+  }) : super(key: key);
+
+  final GlobalKey? controlKey;
+  final GlobalKey backdropKey;
+  final double offsetX;
+  final double offsetY;
 
   @override
   Widget build(BuildContext context) {
@@ -200,59 +273,66 @@ class MiniPlayerBar extends StatelessWidget {
       builder: (context, p, _) {
         final t = p.current;
         if (t == null) return const SizedBox.shrink();
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-          child: LiquidGlass(
+        return Container(
+          key: controlKey,
+          child: ControlGlass(
+            backdropKey: backdropKey,
+            offsetX: offsetX,
+            offsetY: offsetY,
             radius: 20,
-            blur: 28,
-            tintOpacity: 0.10,
-            elevate: true,
-            padding: const EdgeInsets.all(7),
-            child: Row(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(7),
-                  child: SizedBox(
-                    width: 38,
-                    height: 38,
-                    child: t.cover.isEmpty
-                        ? Container(color: AppTheme.card)
-                        : Image.network(
-                            t.cover,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) =>
-                                Container(color: AppTheme.card),
-                          ),
+            refraction: 6.0,
+            highlight: 0.5,
+            tint: const Color(0x16FFFFFF),
+            accent: AppTheme.accent,
+            height: 56,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(7),
+                    child: SizedBox(
+                      width: 38,
+                      height: 38,
+                      child: t.cover.isEmpty
+                          ? Container(color: AppTheme.card)
+                          : Image.network(
+                              t.cover,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) =>
+                                  Container(color: AppTheme.card),
+                            ),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(t.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              color: AppTheme.textPrimary, fontSize: 12.5)),
-                      if (t.author.isNotEmpty) ...[
-                        const SizedBox(height: 1),
-                        Text(t.author,
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(t.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                                color: AppTheme.textSecondary, fontSize: 10.5)),
+                                color: AppTheme.textPrimary, fontSize: 12.5)),
+                        if (t.author.isNotEmpty) ...[
+                          const SizedBox(height: 1),
+                          Text(t.author,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  color: AppTheme.textSecondary, fontSize: 10.5)),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                IconButton(
-                  icon: Icon(p.isPlaying ? Icons.pause : Icons.play_arrow,
-                      color: AppTheme.textPrimary, size: 24),
-                  onPressed: p.toggle,
-                ),
-              ],
+                  IconButton(
+                    icon: Icon(p.isPlaying ? Icons.pause : Icons.play_arrow,
+                        color: AppTheme.textPrimary, size: 24),
+                    onPressed: p.toggle,
+                  ),
+                ],
+              ),
             ),
           ),
         );

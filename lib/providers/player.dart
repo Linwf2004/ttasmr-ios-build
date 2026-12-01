@@ -1,14 +1,18 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:notification_audio_player/notification_audio_player.dart';
 import '../model/playing_track.dart';
 
-/// 播放状态机。
+/// 播放状态机（流式播放版）。
 ///
-/// 音频源：B 站 CDN（dash.audio，fMP4 分片）。
-/// 播放内核：本地插件 notification_audio_player
-///   → iOS 侧先用 URLSession（带 Referer）下载到沙盒，再 AVAudioPlayer 播放。
+/// 音频源：B 站 CDN（dash.audio，fMP4/AAC 流）。
+/// 播放内核：just_audio（iOS = AVPlayer）流式播放，支持自定义 headers（Referer），
+///   点开即播，不再需要等整段下载完成。
+/// 媒体通知栏：本地插件 notification_audio_player 提供 MPNowPlayingInfoCenter。
 class PlayerProvider extends ChangeNotifier {
+  final AudioPlayer _player = AudioPlayer();
+
   PlayingTrack? current;
   bool isPlaying = false;
   bool isLoading = false;
@@ -21,61 +25,56 @@ class PlayerProvider extends ChangeNotifier {
   List<PlayingTrack> playlist = [];
   int index = 0;
 
-  StreamSubscription<dynamic>? _sub;
+  StreamSubscription<dynamic>? _eventSub;
+  StreamSubscription<PlayerState>? _stateSub;
+  StreamSubscription<Duration>? _posSub;
+  StreamSubscription<Duration?>? _durSub;
 
   PlayerProvider() {
-    _sub = NotificationAudioPlayer.events.listen(_onEvent);
+    _eventSub = NotificationAudioPlayer.events.listen(_onPluginEvent);
+    _stateSub = _player.playerStateStream.listen(_onPlayerState);
+    _posSub = _player.positionStream.listen((p) {
+      position = p;
+      notifyListeners();
+    });
+    _durSub = _player.durationStream.listen((d) {
+      if (d != null) duration = d;
+      notifyListeners();
+    });
   }
 
-  void _onEvent(dynamic e) {
+  void _onPluginEvent(dynamic e) {
     if (e is! Map) return;
-    final event = e['event'];
-    switch (event) {
-      case 'progress':
-        position = Duration(milliseconds: _int(e['position']));
-        final d = _int(e['duration']);
-        if (d > 0) duration = Duration(milliseconds: d);
-        isPlaying = e['isPlaying'] == true;
-        isLoading = false;
-        notifyListeners();
-        break;
-      case 'loading':
-        isLoading = true;
-        errorMessage = null;
-        notifyListeners();
-        break;
-      case 'error':
-        isLoading = false;
-        isPlaying = false;
-        errorMessage = e['message']?.toString();
-        notifyListeners();
-        break;
-      case 'complete':
-        _onComplete();
-        break;
-      case 'timer_close':
-        isPlaying = false;
-        notifyListeners();
-        break;
+    if (e['event'] == 'timer_close') {
+      pause();
     }
   }
 
-  int _int(dynamic v) {
-    if (v is int) return v;
-    if (v is num) return v.toInt();
-    return int.tryParse('$v') ?? 0;
+  void _onPlayerState(PlayerState st) {
+    isPlaying = st.playing;
+    if (st.processingState == ProcessingState.loading ||
+        st.processingState == ProcessingState.buffering) {
+      isLoading = true;
+    } else {
+      isLoading = false;
+    }
+    if (st.processingState == ProcessingState.completed) {
+      _onComplete();
+    }
+    notifyListeners();
   }
 
   void _onComplete() {
     if (cycleMode == 1) {
-      _playCurrent();
+      _player.seek(Duration.zero);
+      _player.play();
     } else {
       next();
     }
   }
 
   /// 直接播放已解析好的音频 URL（B 站 CDN 直链）。
-  /// 插件内部会带上 Referer 下载到沙盒再播放。
+  /// just_audio 流式播放，带 Referer，点开即播。
   Future<void> playUrl({
     required String url,
     required String title,
@@ -92,64 +91,57 @@ class PlayerProvider extends ChangeNotifier {
     );
     duration = Duration(milliseconds: durationMillis);
     position = Duration.zero;
-    isPlaying = true;
     isLoading = true;
     errorMessage = null;
     notifyListeners();
-    await _playCurrent();
-  }
 
-  /// 播放一条音频。video.audioUrl 必须是已解析好的 B 站 CDN 直链。
-
-
-  Future<void> _playCurrent() async {
-    final t = current;
-    if (t == null) return;
-    if (t.url.isEmpty) {
+    try {
+      await _player.setAudioSource(
+        AudioSource.uri(
+          Uri.parse(url),
+          headers: const {'Referer': 'https://www.bilibili.com'},
+        ),
+      );
+      await _player.setSpeed(speed / 100.0);
+      await _player.play();
+      // 媒体通知栏
+      NotificationAudioPlayer.showNotification({
+        'title': title,
+        'author': author,
+        'cover': cover,
+        'duration_millis': durationMillis,
+      });
+    } catch (e) {
+      errorMessage = '播放失败: $e';
       isLoading = false;
-      errorMessage = '音频地址为空，请重新选择';
       notifyListeners();
-      return;
-    }
-    await NotificationAudioPlayer.play(
-      t.url,
-      title: t.title,
-      author: t.author,
-      cover: t.cover,
-      headers: const {'Referer': 'https://www.bilibili.com'},
-    );
-    if (speed != 100) {
-      await NotificationAudioPlayer.setSpeed(speed / 100.0);
     }
   }
 
   Future<void> toggle() async {
     if (isPlaying) {
-      await NotificationAudioPlayer.pause();
-      isPlaying = false;
+      await _player.pause();
     } else {
-      await NotificationAudioPlayer.resume();
-      isPlaying = true;
+      await _player.play();
     }
     notifyListeners();
   }
 
   Future<void> pause() async {
-    await NotificationAudioPlayer.pause();
-    isPlaying = false;
+    await _player.pause();
     notifyListeners();
   }
 
   Future<void> seek(Duration p) async {
     position = p;
     notifyListeners();
-    await NotificationAudioPlayer.seek(p.inMilliseconds);
+    await _player.seek(p);
   }
 
   Future<void> setSpeed(int s) async {
     speed = s;
     notifyListeners();
-    await NotificationAudioPlayer.setSpeed(s / 100.0);
+    await _player.setSpeed(s / 100.0);
   }
 
   void setCycleMode(int m) {
@@ -170,13 +162,13 @@ class PlayerProvider extends ChangeNotifier {
   }
 
   void _switchTo(PlayingTrack t) {
-    current = t;
-    duration = t.duration;
-    position = Duration.zero;
-    isPlaying = true;
-    isLoading = true;
-    notifyListeners();
-    _playCurrent();
+    playUrl(
+      url: t.url,
+      title: t.title,
+      author: t.author,
+      cover: t.cover,
+      durationMillis: t.durationMillis,
+    );
   }
 
   Future<void> setTimerClose(int minutes) async {
@@ -185,8 +177,11 @@ class PlayerProvider extends ChangeNotifier {
 
   @override
   void dispose() {
-    _sub?.cancel();
-    NotificationAudioPlayer.dispose();
+    _eventSub?.cancel();
+    _stateSub?.cancel();
+    _posSub?.cancel();
+    _durSub?.cancel();
+    _player.dispose();
     super.dispose();
   }
 }

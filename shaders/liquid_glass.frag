@@ -19,6 +19,8 @@
 //   8    uTime           动画时间（秒）
 //   9-12 uTint           玻璃染色 RGBA
 //   13-16 uAccent        品牌色 RGBA（用于内缘辉光）
+//   17-18 uOffset        控件在背景纹理中的左上角像素坐标
+//   19-20 uBackdropSize  背景纹理总尺寸（像素）
 // ============================================================================
 
 #include <flutter/runtime_effect.glsl>
@@ -33,6 +35,8 @@ uniform float uTintOpacity;
 uniform float uTime;
 uniform vec4  uTint;
 uniform vec4  uAccent;
+uniform vec2  uOffset;
+uniform vec2  uBackdropSize;
 
 uniform sampler2D uBackdrop;
 
@@ -103,9 +107,10 @@ void main() {
     float edgeFactor = smoothstep(0.0, uBorderWidth * 3.0, -dist);
     float bend = (1.0 - edgeFactor) * uRefraction;
 
-    // 采样背景（带偏移）
-    vec2 sampleUv = (uv + normal * bend) / uSize;
-    sampleUv = clamp(sampleUv, vec2(0.001), vec2(0.999));
+    // 采样背景：控件的像素 (uv) + 在整块背景中的偏移 (uOffset) → 背景纹理 UV
+    // 注意：背景截图按 1.0x 像素密度生成，与逻辑像素一致
+    vec2 backdropUv = (uOffset + uv + normal * bend) / uBackdropSize;
+    backdropUv = clamp(backdropUv, vec2(0.001), vec2(0.999));
 
     // 边缘处做多次采样模拟模糊
     vec4 bg;
@@ -117,13 +122,13 @@ void main() {
             float t = float(i) / float(TAPS - 1);
             float ang = t * 6.283184 + uTime * 0.12;
             vec2 off = vec2(cos(ang), sin(ang)) * uBlurRadius * bend * 0.02;
-            vec2 su = clamp((uv + off) / uSize, vec2(0.001), vec2(0.999));
+            vec2 su = clamp((uOffset + uv + off) / uBackdropSize, vec2(0.001), vec2(0.999));
             acc += texture(uBackdrop, su);
             total += 1.0;
         }
         bg = acc / total;
     } else {
-        bg = texture(uBackdrop, sampleUv);
+        bg = texture(uBackdrop, backdropUv);
     }
 
     // ---------------- 玻璃本体着色 ----------------

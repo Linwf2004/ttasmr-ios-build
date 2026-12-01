@@ -77,12 +77,39 @@ public class NotificationAudioPlayerPlugin: NSObject, FlutterPlugin, AVAudioPlay
       player?.rate = Float(speed)
       result(true)
 
+    case "showNotification":
+      // 实际播放由 just_audio 负责，这里只更新锁屏/通知栏元数据
+      let title = args["title"] as? String ?? "天天静听"
+      let author = args["author"] as? String ?? ""
+      let durMs = args["duration_millis"] as? Int ?? 0
+      var info: [String: Any] = [
+        MPMediaItemPropertyTitle: title,
+        MPMediaItemPropertyArtist: author.isEmpty ? "Bilibili" : author,
+        MPNowPlayingInfoPropertyPlaybackRate: 1.0,
+        MPNowPlayingInfoPropertyElapsedPlaybackTime: 0,
+      ]
+      if durMs > 0 {
+        info[MPMediaItemPropertyPlaybackDuration] = Double(durMs) / 1000.0
+      }
+      if let cover = args["cover"] as? String, let url = URL(string: cover) {
+        URLSession.shared.dataTask(with: url) { data, _, _ in
+          guard let data = data, let img = UIImage(data: data) else { return }
+          DispatchQueue.main.async {
+            var i = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
+            i[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = i
+          }
+        }.resume()
+      }
+      MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+      result(true)
+
     case "setTimerClose":
       let seconds = args["seconds"] as? Int ?? 0
       closeTimer?.invalidate()
       guard seconds > 0 else { result(0); return }
       closeTimer = Timer.scheduledTimer(withTimeInterval: TimeInterval(seconds), repeats: false) { [weak self] _ in
-        self?.player?.pause()
+        // 通知 Dart 层（just_audio）暂停
         self?.eventSink?(["event": "timer_close"])
       }
       result(seconds)

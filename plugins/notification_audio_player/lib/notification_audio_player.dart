@@ -42,6 +42,11 @@ class NotificationAudioPlayer {
     });
   }
 
+  /// 更新媒体通知栏（MPNowPlayingInfoCenter）。
+  /// just_audio 负责实际播放，这里只同步锁屏/通知栏的标题、作者、封面、时长。
+  static Future<void> showNotification(Map<String, dynamic> args) =>
+      _invoke('showNotification', args);
+
   static Future<void> pause() => _invoke('pause', {});
 
   static Future<void> resume() => _invoke('resume', {});

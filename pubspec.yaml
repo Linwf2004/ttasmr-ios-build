@@ -28,6 +28,7 @@ dependencies:
   # （AVAudioPlayer + MPNowPlayingInfoCenter + 定时关闭）。
   notification_audio_player:
     path: plugins/notification_audio_player
+  just_audio: 0.9.40
 
 dev_dependencies:
   flutter_lints: ^3.0.1
