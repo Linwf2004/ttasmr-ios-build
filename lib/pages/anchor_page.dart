@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../config/config.dart';
-import '../services/api_service.dart';
-import '../services/bili_api.dart';
-import 'player_page.dart';
+import '../services/content_repo.dart';
 import 'author_page.dart';
 
-/// 主播页。截图：网格铺满头像 + 昵称，点击进主播主页。
+/// 主播页：从 ContentRepo 的全量内容聚合作者，按作品数排序。
 class AnchorPage extends StatefulWidget {
   const AnchorPage({Key? key}) : super(key: key);
 
@@ -16,59 +14,48 @@ class AnchorPage extends StatefulWidget {
 
 class _AnchorPageState extends State<AnchorPage>
     with AutomaticKeepAliveClientMixin {
-  bool _loading = true;
-  String? _error;
-  List<BiliVideo> _list = [];
-
   @override
   bool get wantKeepAlive => true;
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
-  }
-
-  Future<void> _load() async {
-    if (!mounted) return;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final api = context.read<ApiService>();
-      final list = await api.search('ASMR 助眠 主播', page: 1);
-      if (!mounted) return;
-      setState(() {
-        _list = list;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = '$e';
-        _loading = false;
-      });
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
     super.build(context);
-    if (_loading) {
+    final repo = context.watch<ContentRepo>();
+    final groups = repo.groupByAuthor();
+
+    // 按作品数排序取前 100
+    final authors = groups.entries.toList()
+      ..sort((a, b) => b.value.length.compareTo(a.value.length));
+    final top = authors.take(100).toList();
+
+    if (top.isEmpty && repo.isLoading) {
       return const Center(
         child: CircularProgressIndicator(
             strokeWidth: 2, valueColor: AlwaysStoppedAnimation(AppTheme.accent)),
       );
     }
-    if (_error != null) {
+    if (top.isEmpty) {
       return Center(
-        child: Text(_error!,
-            style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.person_search, size: 48, color: Colors.white24),
+            const SizedBox(height: 12),
+            const Text('正在聚合主播…',
+                style: TextStyle(color: AppTheme.textSecondary, fontSize: 12)),
+            const SizedBox(height: 10),
+            TextButton(
+              onPressed: () => repo.loadInitial(),
+              child: const Text('重新加载',
+                  style: TextStyle(color: AppTheme.accent)),
+            ),
+          ],
+        ),
       );
     }
+
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: () => repo.loadInitial(),
       color: AppTheme.accent,
       child: GridView.builder(
         padding: const EdgeInsets.fromLTRB(14, 10, 14, 100),
@@ -78,46 +65,35 @@ class _AnchorPageState extends State<AnchorPage>
           crossAxisSpacing: 10,
           childAspectRatio: 0.78,
         ),
-        itemCount: _list.length,
+        itemCount: top.length,
         itemBuilder: (context, i) {
-          final v = _list[i];
+          final name = top[i].key;
+          final videos = top[i].value;
+          final cover = videos.isNotEmpty ? videos.first.cover : '';
           return GestureDetector(
-            onTap: () {
-              if (v.authorMid > 0) {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => AuthorPage(
-                      mid: v.authorMid,
-                      name: v.author,
-                      avatar: v.cover,
-                    ),
-                  ),
-                );
-              } else {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => PlayerPage(
-                      bvid: v.bvid,
-                      title: v.title,
-                      cover: v.cover,
-                      author: v.author,
-                      durationSeconds: v.duration,
-                    ),
-                  ),
-                );
-              }
-            },
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => AuthorPage(
+                  mid: videos.isNotEmpty ? videos.first.authorMid : 0,
+                  name: name,
+                  avatar: cover,
+                ),
+              ),
+            ),
             child: Column(
               children: [
                 Expanded(
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(12),
-                    child: v.cover.isEmpty
-                        ? Container(color: AppTheme.card)
+                    child: cover.isEmpty
+                        ? Container(
+                            color: AppTheme.card,
+                            child: Icon(Icons.person_outline,
+                                color: Colors.white24, size: 32),
+                          )
                         : Image.network(
-                            v.cover,
+                            cover,
                             fit: BoxFit.cover,
                             width: double.infinity,
                             errorBuilder: (_, __, ___) =>
@@ -127,11 +103,16 @@ class _AnchorPageState extends State<AnchorPage>
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  v.author,
+                  name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                       color: AppTheme.textPrimary, fontSize: 12),
+                ),
+                Text(
+                  '${videos.length} 个作品',
+                  style: const TextStyle(
+                      color: AppTheme.textSecondary, fontSize: 10),
                 ),
               ],
             ),

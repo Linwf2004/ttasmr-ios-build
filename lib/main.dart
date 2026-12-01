@@ -10,6 +10,7 @@ import 'providers/player.dart';
 import 'providers/view_data.dart';
 import 'pages/start_page.dart';
 import 'services/api_service.dart';
+import 'services/content_repo.dart';
 import 'services/app_service.dart';
 import 'services/common_service.dart';
 import 'services/ad_service.dart';
@@ -37,6 +38,7 @@ class TtasmrApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => SettingProvider()..load()),
         ChangeNotifierProvider(create: (_) => PlayerProvider()),
         ChangeNotifierProvider(create: (_) => ViewDataProvider()),
+        ChangeNotifierProvider(create: (_) => ContentRepo()..loadInitial()),
         Provider<ApiService>(create: (_) => ApiService()),
         Provider<AppService>(create: (_) => AppService()),
       ],
